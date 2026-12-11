@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RBLX 脚本社区</title>
+<!-- 采用国内访问极快的 Staticfile 节点 -->
+<script src="https://cdn.staticfile.net/@supabase/supabase-js/2.39.0/supabase.min.js"></script>
+<style>
+  :root{ --bg:#0d0d12; --card:#16161f; --border:#2a2a3a; --text:#e8e6f0; --muted:#8a8a9e; --purple:#aa78ff; --purple-soft:#d2b4ff; }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg); color:var(--text); font-family:-apple-system,sans-serif; min-height:100vh; padding:16px 16px 60px;}
+  
+  .nav{display:flex; justify-content:space-between; align-items:center; max-width:1100px; margin:0 auto 20px; background:var(--card); padding:12px 16px; border-radius:12px; border:1px solid var(--border);}
+  .nav h1{font-size:20px; color:var(--purple); font-weight:bold;}
+  .nav-btn{background:var(--purple); color:#000; border:none; padding:8px 16px; border-radius:6px; font-weight:bold; cursor:pointer;}
+  .nav-btn.outline{background:transparent; border:1px solid var(--purple); color:var(--purple);}
+
+  .action-bar{max-width:1100px; margin:0 auto 20px; display:flex; justify-content:space-between; align-items:center;}
+  .grid{max-width:1100px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px;}
+  .card{background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:12px;}
+  .card-title{font-size:16px; font-weight:600; color:var(--purple-soft);}
+  .card-desc{font-size:13px; color:var(--muted); flex:1;}
+  .card-foot{display:flex; gap:8px;}
+  .btn{flex:1; padding:10px; border-radius:8px; border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer; font-size:14px;}
+  .btn.primary{background:var(--purple); color:#000; border:none; font-weight:bold;}
+  .btn.danger{border-color:#ff5f5f; color:#ff5f5f;}
+  
+  .modal{display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); justify-content:center; align-items:center; z-index:100; padding:20px;}
+  .modal-content{background:var(--card); padding:24px; border-radius:12px; width:100%; max-width:420px; border:1px solid var(--border);}
+  .modal-content input, .modal-content textarea{width:100%; padding:12px; background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:8px; outline:none;}
+  .modal-content textarea{resize:vertical; min-height:120px; margin-top:12px;}
+  .modal-content h2{margin-bottom:15px; color:var(--purple); text-align:center;}
+  .close-modal{float:right; cursor:pointer; color:var(--muted);}
+  
+  .qq-group{margin-top:20px; font-size:16px; font-weight:bold; text-align:center;}
+  .qq-group a{color:var(--purple-soft); text-decoration:none;}
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <h1>RBLX 脚本库</h1>
+  <div id="nav-user">
+    <button class="nav-btn" onclick="openModal('loginModal')">登录/注册</button>
+  </div>
+</div>
+
+<div class="action-bar">
+  <div style="font-size:14px; color:var(--muted);">最新社区分享 (认领制)</div>
+  <button class="nav-btn outline" onclick="checkLoginBeforeUpload()">+ 认领并发布脚本</button>
+</div>
+
+<div class="grid" id="scriptsList">
+  <div style="color:var(--muted); text-align:center; grid-column:1/-1; padding:40px;">正在唤醒数据库...</div>
+</div>
+
+<div class="modal" id="loginModal">
+  <div class="modal-content">
+    <span class="close-modal" onclick="closeModal('loginModal')">✖</span>
+    <h2>登录 / 注册</h2>
+    <input type="email" id="authEmail" placeholder="输入邮箱" style="margin-bottom:12px;">
+    <input type="password" id="authPassword" placeholder="输入密码 (至少6位)" style="margin-bottom:12px;">
+    <button class="btn primary" onclick="handleAuth()" style="width:100%;">确认登录</button>
+  </div>
+</div>
+
+<div class="modal" id="uploadModal">
+  <div class="modal-content">
+    <span class="close-modal" onclick="closeModal('uploadModal')">✖</span>
+    <h2>认领脚本</h2>
+    <input type="text" id="scriptTitle" placeholder="脚本名称 (必填)" style="margin-bottom:12px;">
+    <input type="text" id="scriptDesc" placeholder="脚本描述 (选填)" style="margin-bottom:12px;">
+    <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+      <input type="text" id="scriptPass" placeholder="卡密 (必填)" style="margin-bottom: 0; flex: 1;">
+      <button class="btn outline" onclick="generateRandomKey()" style="width: auto; white-space: nowrap;">🎲 自动生成</button>
+    </div>
+    <textarea id="scriptCode" placeholder="在此粘贴 Lua 源码..."></textarea>
+    <button class="btn primary" onclick="uploadScript()" style="width:100%; margin-top:15px;">确认上传</button>
+  </div>
+</div>
+
+<div class="qq-group">
+  <a href="mqqapi://card/show_pslcard?src_type=internal&version=1&uin=1131692367&card_type=group&source=qrcode">加入官方 Q 群：1131692367</a>
+</div>
+
+<script>
+// 填入你提供的 新钥匙
+const supabaseUrl = 'https://sgxihfzwxeuczmvkhphb.supabase.co';
+const supabaseKey = 'sb_publishable_5arpBQnbxmAc1ayC-_Eucg_aiOJ4uNf';
+
+let supabase = null;
+let currentUser = null;
+
+// 3 秒超时防卡死
+const timeoutId = setTimeout(() => {
+  const list = document.getElementById('scriptsList');
+  if(list.innerHTML.includes('正在唤醒')) {
+      list.innerHTML = `<div style="color:#ff5f5f; text-align:center; grid-column:1/-1; padding:40px; border:1px dashed #ff5f5f; border-radius:12px;">
+        ⚠️ 外部组件加载超时！<br><br>
+        请检查加速器网络后重试。<br><br>
+        <button class="btn primary" onclick="location.reload()" style="width:120px; margin:0 auto; display:block; padding:8px;">刷新重试</button>
+      </div>`;
+  }
+}, 3000);
+
+window.onload = async function() {
+  if (typeof window.supabase === 'undefined') {
+    clearTimeout(timeoutId);
+    document.getElementById('scriptsList').innerHTML = `<div style="color:#ff5f5f; text-align:center; grid-column:1/-1;">❌ 核心组件加载失败，请刷新页面。</div>`;
+    return;
+  }
+
+  const { createClient } = window.supabase;
+  supabase = createClient(supabaseUrl, supabaseKey);
+
+  try {
+    // 测试连接
+    await supabase.from('scripts').select('id').limit(1);
+    clearTimeout(timeoutId);
+    init();
+  } catch (e) {
+    clearTimeout(timeoutId);
+    document.getElementById('scriptsList').innerHTML = `<div style="color:#ff5f5f; text-align:center; grid-column:1/-1; padding:40px;">❌ 数据库拒绝连接: ${e.message} <br><br> <button onclick="location.reload()">重试</button></div>`;
+  }
+};
+
+async function init() {
+  const { data: { session } } = await supabase.auth.getSession();
+  updateUserUI(session?.user);
+  loadScripts();
+  supabase.auth.onAuthStateChange((_event, session) => updateUserUI(session?.user));
+}
+
+function updateUserUI(user) {
+  currentUser = user;
+  const navDiv = document.getElementById('nav-user');
+  if (user) {
+    navDiv.innerHTML = `<span style="font-size:12px; margin-right:10px;">${user.email.split('@')[0]}</span><button class="nav-btn outline" onclick="handleLogout()">退出</button>`;
+  } else {
+    navDiv.innerHTML = `<button class="nav-btn" onclick="openModal('loginModal')">登录/注册</button>`;
+  }
+}
+
+async function loadScripts() {
+  const list = document.getElementById('scriptsList');
+  const { data, error } = await supabase.from('scripts').select('*').order('created_at', { ascending: false });
+  
+  if (error) {
+    list.innerHTML = `<div style="color:#ff5f5f; text-align:center; grid-column:1/-1;">获取数据失败: ${error.message}</div>`;
+    return;
+  }
+  
+  list.innerHTML = '';
+  if(data.length === 0) return list.innerHTML = `<div style="color:var(--muted); text-align:center; grid-column:1/-1; padding:40px;">暂无脚本，快去抢占第一份源码吧！</div>`;
+
+  data.forEach(s => {
+    const isOwner = currentUser && currentUser.id === s.user_id;
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-title">${escapeHtml(s.title)}</div>
+      <div class="card-desc">${escapeHtml(s.description || '暂无描述')}</div>
+      <div class="card-foot">
+        <button class="btn primary" onclick="copyScript('${s.id}', '${s.passcode || ''}')">获取脚本</button>
+        ${isOwner ? `<button class="btn danger" onclick="deleteScript('${s.id}')">删除</button>` : ''}
+      </div>
+    `;
+    list.appendChild(card);
+  });
+}
+
+function generateRandomKey() {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let result = "";
+    for (let i = 0; i < 32; i++) result += chars.charAt(Math.floor(Math.random() * chars.length));
+    document.getElementById('scriptPass').value = result;
+}
+
+async function handleAuth() {
+  const email = document.getElementById('authEmail').value;
+  const password = document.getElementById('authPassword').value;
+  if(!email || !password) return alert('请输入邮箱和密码');
+
+  const btn = document.querySelector('#loginModal .btn');
+  btn.textContent = '处理中...';
+
+  try {
+    let { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error && error.message.includes('Invalid login')) {
+      let { error: signUpError } = await supabase.auth.signUp({ email, password });
+      if(signUpError) alert(signUpError.message);
+      else alert('注册成功并登录！');
+    } else if (error) {
+      alert(error.message);
+    }
+    closeModal('loginModal');
+  } catch (e) {
+    alert('网络超时，请检查网络后重试');
+  } finally {
+    btn.textContent = '确认登录';
+  }
+}
+
+async function handleLogout() {
+  await supabase.auth.signOut();
+  loadScripts();
+}
+
+function checkLoginBeforeUpload() {
+  if (!currentUser) return alert('请先登录！');
+  openModal('uploadModal');
+}
+
+function generateHash(str) {
+  let clean = str.replace(/--\[\[[\s\S]*?\]\]/g, '').replace(/--[^\n]*/g, '');
+  clean = clean.replace(/\s+/g, '');
+  let hash = 0;
+  if (clean.length === 0) return hash;
+  for (let i = 0; i < clean.length; i++) {
+    const char = clean.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash = hash & hash;
+  }
+  return hash.toString();
+}
+
+async function uploadScript() {
+  const title = document.getElementById('scriptTitle').value.trim();
+  const desc = document.getElementById('scriptDesc').value.trim();
+  let code = document.getElementById('scriptCode').value.trim();
+  const pass = document.getElementById('scriptPass').value.trim();
+  
+  if(!title || !code || !pass) return alert('名称、代码、卡密必须填写完整！');
+
+  const btn = document.querySelector('#uploadModal .btn.primary');
+  btn.textContent = '验证唯一性...';
+  btn.disabled = true;
+
+  try {
+    const fingerprint = generateHash(code);
+    const { data: existData } = await supabase.from('scripts').select('id').eq('fingerprint', fingerprint).single();
+    
+    if (existData) {
+        alert('❌ 抢注失败！该源码已被认领。');
+        return;
+    }
+
+    const keyRegex = /script_key\s*=\s*["'][^"']+["']/g;
+    if (keyRegex.test(code)) {
+        code = code.replace(keyRegex, `script_key = "${pass}"`);
+        code = `-- [网页智能注入] 专属锁\nlocal _k = game:GetService("StarterGui"):PromptInput("验证", "请输入专属卡密：")\nif _k ~= "${pass}" then return end\n\n${code}`;
+    } else {
+        code = `-- [网页智能注入] 普通锁\nlocal _k = game:GetService("StarterGui"):PromptInput("验证", "请输入专属卡密：")\nif _k ~= "${pass}" then return end\n\n${code}`;
+    }
+
+    const { error } = await supabase.from('scripts').insert({
+      title, description: desc, code, passcode: pass, fingerprint, user_id: currentUser.id
+    });
+
+    if (error) {
+        if (error.code === '23505') alert('❌ 发生冲突：该源码的指纹已被占用！');
+        else alert('上传失败: ' + error.message);
+        return;
+    }
+    
+    alert('✅ 认领成功！');
+    closeModal('uploadModal');
+    document.getElementById('scriptTitle').value = '';
+    document.getElementById('scriptDesc').value = '';
+    document.getElementById('scriptCode').value = '';
+    document.getElementById('scriptPass').value = '';
+    loadScripts();
+
+  } catch (err) {
+    alert('网络超时或出错，请重试！');
+  } finally {
+    btn.textContent = '确认上传';
+    btn.disabled = false;
+  }
+}
+
+async function deleteScript(id) {
+  if (!confirm('确定要永久删除这个脚本吗？')) return;
+  await supabase.from('scripts').delete().eq('id', id);
+  loadScripts();
+}
+
+async function copyScript(id, passcode) {
+  const input = prompt('请输入该脚本的专属卡密：');
+  if (input !== passcode) return alert('❌ 卡密错误！');
+
+  const { data, error } = await supabase.from('scripts').select('code').eq('id', id).single();
+  if (error) return alert('获取失败');
+  
+  navigator.clipboard.writeText(data.code).then(() => {
+    alert('脚本已复制！请在游戏中输入卡密运行。');
+  }).catch(() => {
+    const ta = document.createElement("textarea");
+    ta.value = data.code; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); document.body.removeChild(ta);
+    alert('脚本已复制！');
+  });
+}
+
+function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+function escapeHtml(str){ return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
+</script>
+</body>
+</html>
